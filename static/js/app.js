@@ -237,11 +237,64 @@ function showResults(data) {
     renderSplitView(data.paragraph_diff);
     renderSentenceView(data.sentence_diff);
     
-    if (data.report_download_url) {
-        DOM.downloadReportBtn.classList.remove('d-none');
+    updateReportButton(data);
+}
+
+function updateReportButton(data) {
+    const reportStatus = data.report_status;
+    const reportDownloadUrl = data.report_download_url;
+    const reportInfo = data.report_info || {};
+    const reportError = data.report_error || '';
+    
+    const downloadBtn = DOM.downloadReportBtn;
+    
+    if (reportStatus === 'success' && reportDownloadUrl) {
+        downloadBtn.classList.remove('d-none', 'btn-outline-danger', 'btn-outline-warning');
+        downloadBtn.classList.add('btn-outline-success');
+        downloadBtn.disabled = false;
+        
+        downloadBtn.innerHTML = `
+            <i class="bi bi-download me-1"></i>下载 PDF 报告
+        `;
+        
+        downloadBtn.onclick = function() {
+            window.location.href = reportDownloadUrl;
+        };
+        
+    } else if (reportStatus === 'failed') {
+        downloadBtn.classList.remove('d-none', 'btn-outline-success', 'btn-outline-warning');
+        downloadBtn.classList.add('btn-outline-danger');
+        downloadBtn.disabled = true;
+        
+        downloadBtn.innerHTML = `
+            <i class="bi bi-exclamation-triangle me-1"></i>报告生成失败
+        `;
+        
+    } else if (reportDownloadUrl) {
+        downloadBtn.classList.remove('d-none', 'btn-outline-danger', 'btn-outline-warning');
+        downloadBtn.classList.add('btn-outline-success');
+        downloadBtn.disabled = false;
+        
+        downloadBtn.innerHTML = `
+            <i class="bi bi-download me-1"></i>下载 PDF 报告
+        `;
+        
+        downloadBtn.onclick = function() {
+            window.location.href = reportDownloadUrl;
+        };
     } else {
-        DOM.downloadReportBtn.classList.add('d-none');
+        downloadBtn.classList.remove('d-none', 'btn-outline-success', 'btn-outline-danger');
+        downloadBtn.classList.add('btn-outline-warning');
+        downloadBtn.disabled = true;
+        
+        downloadBtn.innerHTML = `
+            <i class="bi bi-exclamation-circle me-1"></i>报告未生成
+        `;
     }
+    
+    console.log('Report info:', reportInfo);
+    console.log('Font used:', reportInfo.font_used);
+    console.log('Font registered:', reportInfo.font_registered);
 }
 
 function updateStats(stats) {

@@ -105,8 +105,18 @@ def compare_pdfs():
             stats
         )
         
+        result['report_info'] = {
+            'font_used': report_generator.font_name,
+            'font_registered': report_generator.font_registered,
+            'setup_log': report_generator.setup_log
+        }
+        
         if report_path:
             result['report_download_url'] = f'/api/download/{os.path.basename(report_path)}'
+            result['report_status'] = 'success'
+        else:
+            result['report_status'] = 'failed'
+            result['report_error'] = '报告生成失败，请检查服务器日志'
         
         return jsonify(result)
         

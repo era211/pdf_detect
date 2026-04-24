@@ -1,8 +1,9 @@
 import os
 import sys
 import uuid
+import traceback
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -16,169 +17,211 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 
 class ReportGenerator:
-    CHINESE_FONT_NAMES = [
-        'SimSun',
-        'Microsoft YaHei',
-        'SimHei',
-        'MS Gothic',
-        'MingLiU',
-        'PMingLiU',
-    ]
-    
-    WINDOWS_FONT_PATHS = [
-        'C:/Windows/Fonts/simsun.ttc',
-        'C:/Windows/Fonts/msyh.ttc',
-        'C:/Windows/Fonts/simhei.ttf',
-        'C:/Windows/Fonts/msgothic.ttc',
-        'C:/Windows/Fonts/mingliu.ttc',
+    FONT_CONFIGS = [
+        {
+            'name': 'SimSun',
+            'paths': ['C:/Windows/Fonts/simsun.ttc', 'C:/Windows/Fonts/simsun.ttf'],
+            'subfont': 0
+        },
+        {
+            'name': 'MicrosoftYaHei',
+            'paths': ['C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/msyh.ttf'],
+            'subfont': 0
+        },
+        {
+            'name': 'SimHei',
+            'paths': ['C:/Windows/Fonts/simhei.ttc', 'C:/Windows/Fonts/simhei.ttf'],
+            'subfont': 0
+        },
     ]
     
     def __init__(self, output_folder: str):
         self.output_folder = output_folder
-        self.font_name = 'SimSun'
-        self.font_name_bold = 'SimHei'
+        self.font_name = 'Helvetica'
+        self.font_name_bold = 'Helvetica-Bold'
+        self.font_registered = False
+        self.setup_log = []
+        
         self._setup_fonts()
         self._setup_styles()
     
+    def _log(self, message: str):
+        print(f"[ReportGenerator] {message}")
+        self.setup_log.append(message)
+    
     def _setup_fonts(self):
-        font_registered = False
+        self._log("Setting up fonts...")
         
         if sys.platform == 'win32':
-            for font_path in self.WINDOWS_FONT_PATHS:
-                if os.path.exists(font_path):
-                    try:
-                        base_name = os.path.basename(font_path).lower()
-                        font_alias = 'ChineseFont'
-                        
-                        if 'simsun' in base_name:
-                            pdfmetrics.registerFont(TTFont('SimSun', font_path))
-                            self.font_name = 'SimSun'
-                            font_registered = True
-                        elif 'msyh' in base_name:
-                            pdfmetrics.registerFont(TTFont('MicrosoftYaHei', font_path))
-                            self.font_name = 'MicrosoftYaHei'
-                            font_registered = True
-                        elif 'simhei' in base_name:
-                            pdfmetrics.registerFont(TTFont('SimHei', font_path))
-                            self.font_name = 'SimHei'
-                            self.font_name_bold = 'SimHei'
-                            font_registered = True
-                        
-                        if font_registered:
-                            print(f"Registered Chinese font: {font_path}")
-                            break
-                    except Exception as e:
-                        print(f"Failed to register font {font_path}: {e}")
-                        continue
+            for font_config in self.FONT_CONFIGS:
+                for font_path in font_config['paths']:
+                    if os.path.exists(font_path):
+                        try:
+                            self._log(f"Attempting to register font: {font_path}")
+                            
+                            if font_path.lower().endswith('.ttc'):
+                                font = TTFont(font_config['name'], font_path, subfontIndex=font_config['subfont'])
+                            else:
+                                font = TTFont(font_config['name'], font_path)
+                            
+                            pdfmetrics.registerFont(font)
+                            
+                            self.font_name = font_config['name']
+                            self.font_name_bold = font_config['name']
+                            self.font_registered = True
+                            
+                            self._log(f"Successfully registered font: {font_config['name']} from {font_path}")
+                            return
+                            
+                        except Exception as e:
+                            self._log(f"Failed to register {font_path}: {str(e)}")
+                            continue
         
-        if not font_registered:
-            try:
-                from reportlab.pdfbase.cidfonts import UnicodeCIDFont
-                pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
-                self.font_name = 'STSong-Light'
-                self.font_name_bold = 'STSong-Light'
-                font_registered = True
-                print("Using built-in STSong-Light font")
-            except Exception as e:
-                print(f"Failed to use STSong-Light: {e}")
+        try:
+            self._log("Trying built-in STSong-Light font...")
+            from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+            font = UnicodeCIDFont('STSong-Light')
+            pdfmetrics.registerFont(font)
+            self.font_name = 'STSong-Light'
+            self.font_name_bold = 'STSong-Light'
+            self.font_registered = True
+            self._log("Successfully registered STSong-Light font")
+            return
+        except Exception as e:
+            self._log(f"Failed to register STSong-Light: {str(e)}")
         
-        if not font_registered:
-            self.font_name = 'Helvetica'
-            self.font_name_bold = 'Helvetica-Bold'
-            print("Warning: No Chinese font found, using default font")
+        self._log(f"Warning: Using default fonts. font_name={self.font_name}, font_name_bold={self.font_name_bold}")
+        self._log("Chinese text may appear as garbled characters!")
     
     def _setup_styles(self):
+        self._log(f"Setting up styles with font: {self.font_name}")
+        
         self.styles = getSampleStyleSheet()
         
-        base_font_size = 10
-        base_leading = 18
+        base_font_size = 11
+        base_leading = 20
         
         self.title_style = ParagraphStyle(
-            'CustomTitle',
-            parent=self.styles['Title'],
+            'PDFDiffTitle',
+            parent=self.styles['Normal'],
             fontName=self.font_name_bold,
-            fontSize=20,
-            leading=28,
-            spaceAfter=30,
+            fontSize=18,
+            leading=26,
+            spaceAfter=20,
             textColor=colors.HexColor('#1a365d'),
             alignment=1
         )
         
         self.heading1_style = ParagraphStyle(
-            'CustomHeading1',
-            parent=self.styles['Heading1'],
+            'PDFDiffHeading1',
+            parent=self.styles['Normal'],
             fontName=self.font_name_bold,
             fontSize=14,
-            leading=20,
-            spaceBefore=20,
+            leading=22,
+            spaceBefore=15,
             spaceAfter=10,
             textColor=colors.HexColor('#2d3748')
         )
         
         self.heading2_style = ParagraphStyle(
-            'CustomHeading2',
-            parent=self.styles['Heading2'],
+            'PDFDiffHeading2',
+            parent=self.styles['Normal'],
             fontName=self.font_name_bold,
             fontSize=12,
             leading=18,
-            spaceBefore=15,
-            spaceAfter=8,
+            spaceBefore=12,
+            spaceAfter=6,
             textColor=colors.HexColor('#4a5568')
         )
         
         self.body_style = ParagraphStyle(
-            'CustomBody',
-            parent=self.styles['BodyText'],
+            'PDFDiffBody',
+            parent=self.styles['Normal'],
             fontName=self.font_name,
             fontSize=base_font_size,
             leading=base_leading,
-            spaceBefore=6,
-            spaceAfter=6,
-            textColor=colors.HexColor('#2d3748'),
-            wordWrap='CJK'
+            spaceBefore=4,
+            spaceAfter=4,
+            textColor=colors.HexColor('#2d3748')
         )
         
         self.added_style = ParagraphStyle(
-            'AddedText',
+            'PDFDiffAdded',
             parent=self.body_style,
             fontName=self.font_name,
             fontSize=base_font_size,
             leading=base_leading,
             textColor=colors.HexColor('#155724'),
-            backColor=colors.HexColor('#d4edda'),
-            wordWrap='CJK'
+            backColor=colors.HexColor('#d4edda')
         )
         
         self.deleted_style = ParagraphStyle(
-            'DeletedText',
+            'PDFDiffDeleted',
             parent=self.body_style,
             fontName=self.font_name,
             fontSize=base_font_size,
             leading=base_leading,
             textColor=colors.HexColor('#721c24'),
-            backColor=colors.HexColor('#f8d7da'),
-            wordWrap='CJK'
+            backColor=colors.HexColor('#f8d7da')
         )
         
         self.modified_style = ParagraphStyle(
-            'ModifiedText',
+            'PDFDiffModified',
             parent=self.body_style,
             fontName=self.font_name,
             fontSize=base_font_size,
             leading=base_leading,
             textColor=colors.HexColor('#856404'),
-            backColor=colors.HexColor('#fff3cd'),
-            wordWrap='CJK'
+            backColor=colors.HexColor('#fff3cd')
         )
         
-        self.table_style = ParagraphStyle(
-            'TableText',
+        self.label_style = ParagraphStyle(
+            'PDFDiffLabel',
             parent=self.body_style,
-            fontName=self.font_name,
-            fontSize=9,
-            leading=14,
-            wordWrap='CJK'
+            fontName=self.font_name_bold,
+            fontSize=base_font_size,
+            leading=base_leading,
+            spaceBefore=6,
+            spaceAfter=2
         )
+    
+    def _safe_paragraph(self, text: str, style=None, max_length: int = 500) -> Paragraph:
+        if style is None:
+            style = self.body_style
+        
+        if not text:
+            text = ''
+        
+        text = str(text)
+        
+        if len(text) > max_length:
+            text = text[:max_length] + '...'
+        
+        escaped_text = self._escape_html(text)
+        
+        try:
+            return Paragraph(escaped_text, style)
+        except Exception as e:
+            self._log(f"Paragraph error: {str(e)}")
+            return Paragraph(self._escape_html(f"[文本解析错误: {str(e)[:50]}]"), style)
+    
+    def _create_simple_table(self, data: List[List], col_widths: List[float] = None):
+        if col_widths is None:
+            col_widths = [2*inch, 4*inch]
+        
+        table = Table(data, colWidths=col_widths)
+        
+        table.setStyle(TableStyle([
+            ('FONTNAME', (0, 0), (-1, -1), self.font_name),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.lightgrey),
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f7fafc')),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ]))
+        
+        return table
     
     def generate_report(
         self,
@@ -188,12 +231,25 @@ class ReportGenerator:
         stats: Dict,
         output_filename: Optional[str] = None
     ) -> Optional[str]:
+        self._log("=" * 50)
+        self._log("Generating PDF report...")
+        self._log(f"pdf1_name: {pdf1_name}")
+        self._log(f"pdf2_name: {pdf2_name}")
+        self._log(f"diff_result count: {len(diff_result) if diff_result else 0}")
+        self._log(f"stats: {stats}")
+        
         if not output_filename:
             output_filename = f'diff_report_{uuid.uuid4().hex[:8]}.pdf'
         
         output_path = os.path.join(self.output_folder, output_filename)
+        self._log(f"Output path: {output_path}")
         
         try:
+            if not os.path.exists(self.output_folder):
+                os.makedirs(self.output_folder)
+                self._log(f"Created output folder: {self.output_folder}")
+            
+            self._log("Creating document...")
             doc = SimpleDocTemplate(
                 output_path,
                 pagesize=A4,
@@ -205,40 +261,38 @@ class ReportGenerator:
             
             story = []
             
+            self._log("Building title section...")
             story.extend(self._create_title_section(pdf1_name, pdf2_name))
-            story.extend(self._create_summary_section(stats, pdf1_name, pdf2_name))
+            
+            self._log("Building summary section...")
+            story.extend(self._create_summary_section(stats))
+            
+            self._log("Building diff section...")
             story.extend(self._create_detailed_diff_section(diff_result))
+            
             story.extend(self._create_footer_section())
             
+            self._log(f"Building PDF with {len(story)} elements...")
             doc.build(story)
             
-            print(f"Report generated successfully: {output_path}")
+            self._log(f"Report generated successfully: {output_path}")
+            self._log("=" * 50)
+            
             return output_path
             
         except Exception as e:
-            import traceback
-            traceback.print_exc()
-            print(f"Error generating report: {str(e)}")
+            self._log(f"Error generating report: {str(e)}")
+            self._log(traceback.format_exc())
             return None
-    
-    def _create_paragraph(self, text: str, style=None):
-        if style is None:
-            style = self.body_style
-        
-        escaped_text = self._escape_html(text)
-        return Paragraph(escaped_text, style)
     
     def _create_title_section(self, pdf1_name: str, pdf2_name: str) -> List:
         elements = []
         
-        title = Paragraph('PDF 差异对比报告', self.title_style)
+        title = self._safe_paragraph('PDF 差异对比报告', self.title_style)
         elements.append(title)
         
-        generated_time = Paragraph(
-            f'生成时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}',
-            self.body_style
-        )
-        elements.append(generated_time)
+        time_text = f'生成时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}'
+        elements.append(self._safe_paragraph(time_text, self.body_style))
         
         elements.append(Spacer(1, 0.2*inch))
         
@@ -247,28 +301,17 @@ class ReportGenerator:
             ['修改文件:', pdf2_name]
         ]
         
-        file_info = Table(file_info_data, colWidths=[2*inch, 4*inch])
-        
-        file_info.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, -1), self.font_name),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
-            ('TOPPADDING', (0, 0), (-1, -1), 8),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.lightgrey),
-            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f7fafc')),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ]))
-        
+        file_info = self._create_simple_table(file_info_data, [2*inch, 4*inch])
         elements.append(file_info)
+        
         elements.append(Spacer(1, 0.3*inch))
         
         return elements
     
-    def _create_summary_section(self, stats: Dict, pdf1_name: str, pdf2_name: str) -> List:
+    def _create_summary_section(self, stats: Dict) -> List:
         elements = []
         
-        heading = Paragraph('一、对比概览', self.heading1_style)
-        elements.append(heading)
+        elements.append(self._safe_paragraph('一、对比概览', self.heading1_style))
         
         summary_data = [
             ['统计项', '数量', '说明'],
@@ -298,19 +341,15 @@ class ReportGenerator:
         elements.append(Spacer(1, 0.2*inch))
         
         change_ratio = stats.get('change_ratio', 0) * 100
-        ratio_text = Paragraph(
-            f'<b>变更比例:</b> {change_ratio:.1f}%',
-            self.body_style
-        )
-        elements.append(ratio_text)
+        ratio_text = f'<b>变更比例:</b> {change_ratio:.1f}%'
+        elements.append(self._safe_paragraph(ratio_text, self.body_style))
         
-        word_stats = Paragraph(
+        word_text = (
             f'<b>新增字数:</b> {stats.get("added_words", 0)} 字 | '
             f'<b>删除字数:</b> {stats.get("deleted_words", 0)} 字 | '
-            f'<b>修改字数:</b> {stats.get("changed_words", 0)} 字',
-            self.body_style
+            f'<b>修改字数:</b> {stats.get("changed_words", 0)} 字'
         )
-        elements.append(word_stats)
+        elements.append(self._safe_paragraph(word_text, self.body_style))
         
         elements.append(Spacer(1, 0.3*inch))
         
@@ -343,127 +382,73 @@ class ReportGenerator:
     def _create_detailed_diff_section(self, diff_result: List[Dict]) -> List:
         elements = []
         
-        heading = Paragraph('二、详细差异', self.heading1_style)
-        elements.append(heading)
+        elements.append(self._safe_paragraph('二、详细差异', self.heading1_style))
         elements.append(Spacer(1, 0.1*inch))
         
-        if not diff_result:
-            no_diff = Paragraph('未检测到差异', self.body_style)
-            elements.append(no_diff)
+        if not diff_result or len(diff_result) == 0:
+            elements.append(self._safe_paragraph('未检测到差异', self.body_style))
             return elements
+        
+        max_segments = 100
+        if len(diff_result) > max_segments:
+            warning = self._safe_paragraph(
+                f'注意: 共 {len(diff_result)} 个差异段落，仅显示前 {max_segments} 个',
+                self.body_style
+            )
+            elements.append(warning)
+            diff_result = diff_result[:max_segments]
         
         for idx, segment in enumerate(diff_result, 1):
             seg_type = segment.get('type', 'unchanged')
             
             section_elements = []
             
-            section_title = Paragraph(
-                f'2.{idx} 段落 {idx}',
-                self.heading2_style
-            )
-            section_elements.append(section_title)
+            title_text = f'2.{idx} 段落 {idx}'
+            section_elements.append(self._safe_paragraph(title_text, self.heading2_style))
             
             if seg_type == 'unchanged':
                 content = segment.get('content', '')
                 if content:
-                    para = self._create_colored_paragraph(
-                        content,
-                        text_color='#2d3748',
-                        bg_color=None
-                    )
-                    section_elements.append(para)
+                    section_elements.append(self._safe_paragraph(content, self.body_style))
             
             elif seg_type == 'added':
                 content = segment.get('content', '')
                 if content:
-                    label = Paragraph('<b>[新增]</b>', self.added_style)
-                    section_elements.append(label)
-                    para = self._create_colored_paragraph(
-                        content,
-                        text_color='#155724',
-                        bg_color='#d4edda'
-                    )
-                    section_elements.append(para)
+                    section_elements.append(self._safe_paragraph('<b>[新增]</b>', self.label_style))
+                    section_elements.append(self._safe_paragraph(content, self.added_style))
             
             elif seg_type == 'deleted':
                 content = segment.get('content', '')
                 if content:
-                    label = Paragraph('<b>[删除]</b>', self.deleted_style)
-                    section_elements.append(label)
-                    para = self._create_colored_paragraph(
-                        content,
-                        text_color='#721c24',
-                        bg_color='#f8d7da',
-                        strikethrough=True
-                    )
-                    section_elements.append(para)
+                    section_elements.append(self._safe_paragraph('<b>[删除]</b>', self.label_style))
+                    section_elements.append(self._safe_paragraph(content, self.deleted_style))
             
             elif seg_type == 'modified':
                 old_content = segment.get('old_content', '')
                 new_content = segment.get('new_content', '')
                 
-                label = Paragraph('<b>[修改]</b>', self.modified_style)
-                section_elements.append(label)
+                section_elements.append(self._safe_paragraph('<b>[修改]</b>', self.label_style))
                 
                 if old_content:
-                    old_label = Paragraph('<i>修改前:</i>', self.body_style)
-                    section_elements.append(old_label)
-                    old_para = self._create_colored_paragraph(
-                        old_content,
-                        text_color='#721c24',
-                        bg_color='#f8d7da',
-                        strikethrough=True
-                    )
-                    section_elements.append(old_para)
+                    section_elements.append(self._safe_paragraph('<i>修改前:</i>', self.body_style))
+                    section_elements.append(self._safe_paragraph(old_content, self.deleted_style))
                 
                 if new_content:
-                    new_label = Paragraph('<i>修改后:</i>', self.body_style)
-                    section_elements.append(new_label)
-                    new_para = self._create_colored_paragraph(
-                        new_content,
-                        text_color='#155724',
-                        bg_color='#d4edda'
-                    )
-                    section_elements.append(new_para)
+                    section_elements.append(self._safe_paragraph('<i>修改后:</i>', self.body_style))
+                    section_elements.append(self._safe_paragraph(new_content, self.added_style))
             
             section_elements.append(Spacer(1, 0.15*inch))
             
-            try:
-                elements.append(KeepTogether(section_elements))
-            except Exception:
-                elements.extend(section_elements)
+            elements.extend(section_elements)
         
         return elements
-    
-    def _create_colored_paragraph(self, text: str, text_color: str = None, bg_color: str = None, strikethrough: bool = False):
-        escaped_text = self._escape_html(text)
-        
-        style_parts = []
-        
-        if text_color:
-            style_parts.append(f'color: {text_color}')
-        
-        if bg_color:
-            style_parts.append(f'background-color: {bg_color}')
-        
-        if strikethrough:
-            style_parts.append('text-decoration: line-through')
-        
-        if style_parts:
-            style_str = '; '.join(style_parts)
-            escaped_text = f'<span style="{style_str}">{escaped_text}</span>'
-        
-        return Paragraph(escaped_text, self.body_style)
     
     def _create_footer_section(self) -> List:
         elements = []
         elements.append(Spacer(1, 0.5*inch))
         
-        footer_text = Paragraph(
-            '<i>本报告由 PDF 差异对比系统自动生成</i>',
-            self.body_style
-        )
-        elements.append(footer_text)
+        footer_text = '<i>本报告由 PDF 差异对比系统自动生成</i>'
+        elements.append(self._safe_paragraph(footer_text, self.body_style))
         
         return elements
     
@@ -471,21 +456,19 @@ class ReportGenerator:
         if not text:
             return ''
         
+        text = str(text)
+        
         html_escape_map = {
             '&': '&amp;',
             '<': '&lt;',
             '>': '&gt;',
             '"': '&quot;',
             "'": '&apos;',
-            '\n': '<br/>',
         }
         
         for char, escaped in html_escape_map.items():
             text = text.replace(char, escaped)
         
+        text = text.replace('\n', '<br/>')
+        
         return text
-    
-    def _truncate_text(self, text: str, max_length: int = 200) -> str:
-        if not text or len(text) <= max_length:
-            return text
-        return text[:max_length] + '...'
