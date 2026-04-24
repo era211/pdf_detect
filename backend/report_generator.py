@@ -1,4 +1,5 @@
 import os
+import sys
 import uuid
 from datetime import datetime
 from typing import List, Dict, Optional
@@ -15,32 +16,100 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 
 class ReportGenerator:
+    CHINESE_FONT_NAMES = [
+        'SimSun',
+        'Microsoft YaHei',
+        'SimHei',
+        'MS Gothic',
+        'MingLiU',
+        'PMingLiU',
+    ]
+    
+    WINDOWS_FONT_PATHS = [
+        'C:/Windows/Fonts/simsun.ttc',
+        'C:/Windows/Fonts/msyh.ttc',
+        'C:/Windows/Fonts/simhei.ttf',
+        'C:/Windows/Fonts/msgothic.ttc',
+        'C:/Windows/Fonts/mingliu.ttc',
+    ]
+    
     def __init__(self, output_folder: str):
         self.output_folder = output_folder
+        self.font_name = 'SimSun'
+        self.font_name_bold = 'SimHei'
         self._setup_fonts()
         self._setup_styles()
     
     def _setup_fonts(self):
-        try:
-            pass
-        except Exception:
-            pass
+        font_registered = False
+        
+        if sys.platform == 'win32':
+            for font_path in self.WINDOWS_FONT_PATHS:
+                if os.path.exists(font_path):
+                    try:
+                        base_name = os.path.basename(font_path).lower()
+                        font_alias = 'ChineseFont'
+                        
+                        if 'simsun' in base_name:
+                            pdfmetrics.registerFont(TTFont('SimSun', font_path))
+                            self.font_name = 'SimSun'
+                            font_registered = True
+                        elif 'msyh' in base_name:
+                            pdfmetrics.registerFont(TTFont('MicrosoftYaHei', font_path))
+                            self.font_name = 'MicrosoftYaHei'
+                            font_registered = True
+                        elif 'simhei' in base_name:
+                            pdfmetrics.registerFont(TTFont('SimHei', font_path))
+                            self.font_name = 'SimHei'
+                            self.font_name_bold = 'SimHei'
+                            font_registered = True
+                        
+                        if font_registered:
+                            print(f"Registered Chinese font: {font_path}")
+                            break
+                    except Exception as e:
+                        print(f"Failed to register font {font_path}: {e}")
+                        continue
+        
+        if not font_registered:
+            try:
+                from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+                pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
+                self.font_name = 'STSong-Light'
+                self.font_name_bold = 'STSong-Light'
+                font_registered = True
+                print("Using built-in STSong-Light font")
+            except Exception as e:
+                print(f"Failed to use STSong-Light: {e}")
+        
+        if not font_registered:
+            self.font_name = 'Helvetica'
+            self.font_name_bold = 'Helvetica-Bold'
+            print("Warning: No Chinese font found, using default font")
     
     def _setup_styles(self):
         self.styles = getSampleStyleSheet()
         
+        base_font_size = 10
+        base_leading = 18
+        
         self.title_style = ParagraphStyle(
             'CustomTitle',
             parent=self.styles['Title'],
-            fontSize=24,
+            fontName=self.font_name_bold,
+            fontSize=20,
+            leading=28,
             spaceAfter=30,
-            textColor=colors.HexColor('#1a365d')
+            textColor=colors.HexColor('#1a365d'),
+            alignment=1
         )
         
         self.heading1_style = ParagraphStyle(
             'CustomHeading1',
             parent=self.styles['Heading1'],
-            fontSize=16,
+            fontName=self.font_name_bold,
+            fontSize=14,
+            leading=20,
             spaceBefore=20,
             spaceAfter=10,
             textColor=colors.HexColor('#2d3748')
@@ -49,7 +118,9 @@ class ReportGenerator:
         self.heading2_style = ParagraphStyle(
             'CustomHeading2',
             parent=self.styles['Heading2'],
-            fontSize=14,
+            fontName=self.font_name_bold,
+            fontSize=12,
+            leading=18,
             spaceBefore=15,
             spaceAfter=8,
             textColor=colors.HexColor('#4a5568')
@@ -58,32 +129,55 @@ class ReportGenerator:
         self.body_style = ParagraphStyle(
             'CustomBody',
             parent=self.styles['BodyText'],
-            fontSize=10,
+            fontName=self.font_name,
+            fontSize=base_font_size,
+            leading=base_leading,
             spaceBefore=6,
             spaceAfter=6,
-            leading=14,
-            textColor=colors.HexColor('#2d3748')
+            textColor=colors.HexColor('#2d3748'),
+            wordWrap='CJK'
         )
         
         self.added_style = ParagraphStyle(
             'AddedText',
             parent=self.body_style,
+            fontName=self.font_name,
+            fontSize=base_font_size,
+            leading=base_leading,
             textColor=colors.HexColor('#155724'),
-            backColor=colors.HexColor('#d4edda')
+            backColor=colors.HexColor('#d4edda'),
+            wordWrap='CJK'
         )
         
         self.deleted_style = ParagraphStyle(
             'DeletedText',
             parent=self.body_style,
+            fontName=self.font_name,
+            fontSize=base_font_size,
+            leading=base_leading,
             textColor=colors.HexColor('#721c24'),
-            backColor=colors.HexColor('#f8d7da')
+            backColor=colors.HexColor('#f8d7da'),
+            wordWrap='CJK'
         )
         
         self.modified_style = ParagraphStyle(
             'ModifiedText',
             parent=self.body_style,
+            fontName=self.font_name,
+            fontSize=base_font_size,
+            leading=base_leading,
             textColor=colors.HexColor('#856404'),
-            backColor=colors.HexColor('#fff3cd')
+            backColor=colors.HexColor('#fff3cd'),
+            wordWrap='CJK'
+        )
+        
+        self.table_style = ParagraphStyle(
+            'TableText',
+            parent=self.body_style,
+            fontName=self.font_name,
+            fontSize=9,
+            leading=14,
+            wordWrap='CJK'
         )
     
     def generate_report(
@@ -118,11 +212,21 @@ class ReportGenerator:
             
             doc.build(story)
             
+            print(f"Report generated successfully: {output_path}")
             return output_path
             
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             print(f"Error generating report: {str(e)}")
             return None
+    
+    def _create_paragraph(self, text: str, style=None):
+        if style is None:
+            style = self.body_style
+        
+        escaped_text = self._escape_html(text)
+        return Paragraph(escaped_text, style)
     
     def _create_title_section(self, pdf1_name: str, pdf2_name: str) -> List:
         elements = []
@@ -138,16 +242,18 @@ class ReportGenerator:
         
         elements.append(Spacer(1, 0.2*inch))
         
-        file_info = Table([
+        file_info_data = [
             ['原始文件:', pdf1_name],
             ['修改文件:', pdf2_name]
-        ], colWidths=[2*inch, 4*inch])
+        ]
+        
+        file_info = Table(file_info_data, colWidths=[2*inch, 4*inch])
         
         file_info.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTNAME', (0, 0), (-1, -1), self.font_name),
             ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.lightgrey),
             ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f7fafc')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -176,14 +282,14 @@ class ReportGenerator:
         summary_table = Table(summary_data, colWidths=[1.5*inch, 1*inch, 3.5*inch])
         
         summary_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTNAME', (0, 0), (-1, -1), self.font_name),
             ('FONTSIZE', (0, 0), (-1, -1), 10),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
             ('TOPPADDING', (0, 0), (-1, -1), 8),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.lightgrey),
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4a5568')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 0), (-1, 0), self.font_name_bold),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('ALIGN', (1, 1), (1, -1), 'CENTER'),
         ]))
@@ -216,7 +322,7 @@ class ReportGenerator:
         legend_table = Table(legend_data, colWidths=[1.5*inch, 1.5*inch, 1.5*inch, 1.5*inch])
         
         legend_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTNAME', (0, 0), (-1, -1), self.font_name),
             ('FONTSIZE', (0, 0), (-1, -1), 9),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
             ('TOPPADDING', (0, 0), (-1, -1), 6),
@@ -260,9 +366,10 @@ class ReportGenerator:
             if seg_type == 'unchanged':
                 content = segment.get('content', '')
                 if content:
-                    para = Paragraph(
-                        f'<font color="#2d3748">{self._escape_html(content)}</font>',
-                        self.body_style
+                    para = self._create_colored_paragraph(
+                        content,
+                        text_color='#2d3748',
+                        bg_color=None
                     )
                     section_elements.append(para)
             
@@ -271,9 +378,10 @@ class ReportGenerator:
                 if content:
                     label = Paragraph('<b>[新增]</b>', self.added_style)
                     section_elements.append(label)
-                    para = Paragraph(
-                        f'<font color="#155724" bgcolor="#d4edda">{self._escape_html(content)}</font>',
-                        self.body_style
+                    para = self._create_colored_paragraph(
+                        content,
+                        text_color='#155724',
+                        bg_color='#d4edda'
                     )
                     section_elements.append(para)
             
@@ -282,9 +390,11 @@ class ReportGenerator:
                 if content:
                     label = Paragraph('<b>[删除]</b>', self.deleted_style)
                     section_elements.append(label)
-                    para = Paragraph(
-                        f'<font color="#721c24"><strike>{self._escape_html(content)}</strike></font>',
-                        self.body_style
+                    para = self._create_colored_paragraph(
+                        content,
+                        text_color='#721c24',
+                        bg_color='#f8d7da',
+                        strikethrough=True
                     )
                     section_elements.append(para)
             
@@ -298,18 +408,21 @@ class ReportGenerator:
                 if old_content:
                     old_label = Paragraph('<i>修改前:</i>', self.body_style)
                     section_elements.append(old_label)
-                    old_para = Paragraph(
-                        f'<font color="#721c24"><strike>{self._escape_html(old_content)}</strike></font>',
-                        self.body_style
+                    old_para = self._create_colored_paragraph(
+                        old_content,
+                        text_color='#721c24',
+                        bg_color='#f8d7da',
+                        strikethrough=True
                     )
                     section_elements.append(old_para)
                 
                 if new_content:
                     new_label = Paragraph('<i>修改后:</i>', self.body_style)
                     section_elements.append(new_label)
-                    new_para = Paragraph(
-                        f'<font color="#155724" bgcolor="#d4edda">{self._escape_html(new_content)}</font>',
-                        self.body_style
+                    new_para = self._create_colored_paragraph(
+                        new_content,
+                        text_color='#155724',
+                        bg_color='#d4edda'
                     )
                     section_elements.append(new_para)
             
@@ -321,6 +434,26 @@ class ReportGenerator:
                 elements.extend(section_elements)
         
         return elements
+    
+    def _create_colored_paragraph(self, text: str, text_color: str = None, bg_color: str = None, strikethrough: bool = False):
+        escaped_text = self._escape_html(text)
+        
+        style_parts = []
+        
+        if text_color:
+            style_parts.append(f'color: {text_color}')
+        
+        if bg_color:
+            style_parts.append(f'background-color: {bg_color}')
+        
+        if strikethrough:
+            style_parts.append('text-decoration: line-through')
+        
+        if style_parts:
+            style_str = '; '.join(style_parts)
+            escaped_text = f'<span style="{style_str}">{escaped_text}</span>'
+        
+        return Paragraph(escaped_text, self.body_style)
     
     def _create_footer_section(self) -> List:
         elements = []
@@ -344,6 +477,7 @@ class ReportGenerator:
             '>': '&gt;',
             '"': '&quot;',
             "'": '&apos;',
+            '\n': '<br/>',
         }
         
         for char, escaped in html_escape_map.items():
